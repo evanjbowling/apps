@@ -5,6 +5,9 @@ Small, client-side-only single-page apps, served with GitHub Pages: https://evan
 - time-percent: https://evanjbowling.github.io/apps/time-percent/
 - time-visualizer: https://evanjbowling.github.io/apps/time-visualizer/
 - yearly-calendar: https://evanjbowling.github.io/apps/yearly-calendar/
+- morse-code: https://evanjbowling.github.io/apps/morse-code/
+- roman-numeral-explorer: https://evanjbowling.github.io/apps/roman-numeral-explorer/
+- ascii-explorer: https://evanjbowling.github.io/apps/ascii-explorer/
 
 ## Adding an app
 
