@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Yearly Calendar</title>
+<style>
+  :root {
+    --line: #c8c8c8;
+    --heavy: #222;
+    --dim: #b4b4b4;
+    /* shades driven by the Shading slider; headers a touch darker than
+       weekends, out-of-month weekends a touch lighter (offsets fixed) */
+    --shade-weekend: #f2f2f2;
+    --shade-header: #eaeaea;
+    --shade-out: #f8f8f8;
+    --day-font: 10px;
+    --cell-w: 40px;
+    --cell-h: 34px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #222;
+    margin: 20px;
+  }
+  header {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; text-align: center; }
+  .controls-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 24px;
+  }
+  .controls { display: flex; align-items: center; gap: 6px; }
+  .controls button {
+    font-size: 14px;
+    width: 28px; height: 28px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+  }
+  .controls button:hover { background: #f0f0f0; }
+  .controls input[type="text"] {
+    width: 64px; height: 28px;
+    font-size: 14px;
+    text-align: center;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+  }
+  .sizing {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 12px;
+    color: #555;
+  }
+  .sizing label { display: flex; align-items: center; gap: 6px; }
+  .sizing input[type="range"] { width: 90px; }
+  .calendar { display: flex; gap: 20px; align-items: flex-start; justify-content: center; }
+  table { border-collapse: collapse; }
+  th, td {
+    border: 1px solid var(--line);
+    font-size: 11px;
+    text-align: center;
+    padding: 0;
+    height: var(--cell-h);
+  }
+  th { background: var(--shade-header); font-weight: 600; height: 21px; }
+  td.day { width: var(--cell-w); font-size: var(--day-font); }
+  /* when cells are roomy relative to the font, tuck the number in the
+     top-left corner to leave space for handwritten notes */
+  body.roomy td.day {
+    text-align: left;
+    vertical-align: top;
+    padding: 1px 0 0 3px;
+  }
+  td.week, th.week { width: 38px; color: #666; }
+  td.month, th.month { width: 26px; font-weight: 600; }
+  /* month cells span all their weeks; rotated label centered in the group */
+  td.month { vertical-align: middle; }
+  /* extend the month's thick outline around its label cell too */
+  td.month.boxed { border: 2px solid var(--heavy); }
+  td.month span {
+    display: block;
+    margin: 0 auto;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-size: calc(var(--cell-h) * 0.38);
+    font-weight: 600;
+    color: #555;
+  }
+  td.weekend { background: var(--shade-weekend); }
+  td.out { color: var(--dim); }
+  td.out.weekend { background: var(--shade-out); }
+  /* thick borders marking month boundaries */
+  td.bt { border-top: 2px solid var(--heavy); }
+  td.bb { border-bottom: 2px solid var(--heavy); }
+  td.bl { border-left: 2px solid var(--heavy); }
+  td.br { border-right: 2px solid var(--heavy); }
+
+  @media print {
+    .controls-row { display: none; }
+    body { margin: 0; }
+    header { margin-bottom: 8px; }
+    h1 { font-size: 15px; }
+    td.weekend { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+  @page { margin: 5mm; }
+</style>
+</head>
+<body>
+  <header>
+    <h1><span id="yearTitle"></span> Yearly Calendar</h1>
+    <div class="controls-row">
+      <div class="controls">
+        <button id="prevYear" title="Previous year" aria-label="Previous year">&#9664;</button>
+        <input id="yearInput" type="text" inputmode="numeric" aria-label="Year">
+        <button id="nextYear" title="Next year" aria-label="Next year">&#9654;</button>
+      </div>
+      <div class="controls sizing">
+        <label>Number size
+          <input id="fontSize" type="range" min="8" max="24" step="1">
+        </label>
+        <label>Cell size
+          <input id="cellSize" type="range" min="22" max="64" step="1">
+        </label>
+        <label>Shading
+          <input id="shadeSize" type="range" min="0" max="40" step="1">
+        </label>
+      </div>
+    </div>
+  </header>
+  <div class="calendar">
+    <div id="half1"></div>
+    <div id="half2"></div>
+  </div>
+
+<script>
+"use strict";
+
+const DAY_LABELS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const MONTH_LABELS = ["January", "February", "March", "April", "May", "June",
+                      "July", "August", "September", "October", "November", "December"];
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+// Monday of the week containing d (weeks run Mo..Su).
+function mondayOf(d) {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return x;
+}
+
+// One-based week number; week 1 is the week containing Jan 1.
+function weekNumber(monday, year) {
+  const week1 = mondayOf(new Date(year, 0, 1));
+  return Math.round((monday - week1) / WEEK_MS) + 1;
+}
+
+// Weeks (Mo..Su) covering months [startMonth, endMonth] of year.
+function buildWeeks(year, startMonth, endMonth) {
+  const lastDay = new Date(year, endMonth + 1, 0);
+  const weeks = [];
+  let monday = mondayOf(new Date(year, startMonth, 1));
+  while (monday <= lastDay) {
+    const days = [];
+    for (let i = 0; i < 7; i++) {
+      days.push(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
+    }
+    weeks.push({ num: weekNumber(monday, year), days });
+    monday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7);
+  }
+  return weeks;
+}
+
+// A day is "in" the half if it belongs to [startMonth, endMonth] of year.
+function inHalf(d, year, startMonth, endMonth) {
+  return d.getFullYear() === year && d.getMonth() >= startMonth && d.getMonth() <= endMonth;
+}
+
+function renderHalf(container, year, startMonth, endMonth, padTo) {
+  const weeks = buildWeeks(year, startMonth, endMonth);
+  const key = (d) => inHalf(d, year, startMonth, endMonth) ? d.getMonth() : null;
+
+  const table = document.createElement("table");
+  const headRow = document.createElement("tr");
+  for (const [label, cls] of [["Week", "week"], ["", "month"]]) {
+    const th = document.createElement("th");
+    th.textContent = label;
+    th.className = cls;
+    headRow.appendChild(th);
+  }
+  for (const label of DAY_LABELS) {
+    const th = document.createElement("th");
+    th.textContent = label;
+    headRow.appendChild(th);
+  }
+  table.appendChild(headRow);
+
+  // Each week belongs to the month its Monday falls in; a Monday spilling in
+  // from before the half (e.g. late Dec in week 1) belongs to no month, so
+  // the first month's group starts at its first full (Monday-owning) week.
+  const rowMonths = weeks.map((w) => key(w.days[0]));
+
+  weeks.forEach((week, r) => {
+    const tr = document.createElement("tr");
+
+    const weekTd = document.createElement("td");
+    weekTd.className = "week";
+    weekTd.textContent = "W" + String(week.num).padStart(2, "0");
+    tr.appendChild(weekTd);
+
+    // One merged month cell per group of weeks, labeled in its first row.
+    if (r === 0 || rowMonths[r] !== rowMonths[r - 1]) {
+      const monthTd = document.createElement("td");
+      monthTd.className = "month";
+      let span = 1;
+      while (r + span < weeks.length && rowMonths[r + span] === rowMonths[r]) span++;
+      monthTd.rowSpan = span;
+      if (rowMonths[r] !== null) {
+        monthTd.classList.add("boxed");
+        const label = document.createElement("span");
+        label.textContent = MONTH_LABELS[rowMonths[r]];
+        monthTd.appendChild(label);
+      }
+      tr.appendChild(monthTd);
+    }
+
+    week.days.forEach((d, c) => {
+      const td = document.createElement("td");
+      td.className = "day";
+      td.textContent = d.getDate();
+      if (c >= 5) td.classList.add("weekend");
+
+      const m = key(d);
+      if (m === null) {
+        td.classList.add("out");
+        // Days from the other half of the same year already appear in the
+        // other column; leave them blank so no date is labeled twice.
+        if (d.getFullYear() === year) td.textContent = "";
+      } else {
+        // Thick border wherever a neighbor cell belongs to a different month.
+        const above = r > 0 ? weeks[r - 1].days[c] : null;
+        const below = r < weeks.length - 1 ? weeks[r + 1].days[c] : null;
+        const left = c > 0 ? week.days[c - 1] : null;
+        const right = c < 6 ? week.days[c + 1] : null;
+        if (!above || key(above) !== m) td.classList.add("bt");
+        if (!below || key(below) !== m) td.classList.add("bb");
+        if (!left || key(left) !== m) td.classList.add("bl");
+        if (!right || key(right) !== m) td.classList.add("br");
+      }
+      tr.appendChild(td);
+    });
+    table.appendChild(tr);
+  });
+
+  // Pad the shorter half with blank rows so both columns end at the same
+  // height (keeps the grid a clean rectangle in uneven years like 2029).
+  for (let i = weeks.length; i < padTo; i++) {
+    const tr = document.createElement("tr");
+    for (const cls of ["week", "month", "day", "day", "day", "day", "day", "day", "day"]) {
+      const td = document.createElement("td");
+      td.className = cls;
+      tr.appendChild(td);
+    }
+    table.appendChild(tr);
+  }
+
+  container.replaceChildren(table);
+}
+
+// Keep the address bar in sync so the current view can be copied/bookmarked.
+function updateUrl() {
+  const q = new URLSearchParams({
+    year: currentYear,
+    font: fontSlider.value,
+    cell: cellSlider.value,
+    shade: shadeSlider.value,
+  });
+  history.replaceState(null, "", "?" + q);
+}
+
+function render(year) {
+  document.getElementById("yearTitle").textContent = year;
+  document.getElementById("yearInput").value = year;
+  document.title = year + " Yearly Calendar";
+  // Render both halves to equal height; the shorter one gets blank rows.
+  const rows = Math.max(buildWeeks(year, 0, 5).length,
+                        buildWeeks(year, 6, 11).length);
+  renderHalf(document.getElementById("half1"), year, 0, 5, rows);
+  renderHalf(document.getElementById("half2"), year, 6, 11, rows);
+  updateUrl();
+}
+
+const params = new URLSearchParams(location.search);
+const urlYear = parseInt(params.get("year"), 10);
+let currentYear = (Number.isInteger(urlYear) && urlYear >= 1 && urlYear <= 9999)
+  ? urlYear
+  : new Date().getFullYear();
+
+// --- sizing controls: URL param > default ---
+const fontSlider = document.getElementById("fontSize");
+const cellSlider = document.getElementById("cellSize");
+const shadeSlider = document.getElementById("shadeSize");
+
+function initialSize(slider, name, fallback) {
+  const v = parseInt(params.get(name), 10);
+  return (Number.isInteger(v) && v >= +slider.min && v <= +slider.max) ? v : fallback;
+}
+
+// A gray whose darkness (0 = white) is `d`, clamped to a valid channel.
+function gray(d) {
+  const v = Math.max(0, Math.min(255, 255 - d));
+  return `rgb(${v},${v},${v})`;
+}
+
+function applySizing() {
+  const font = +fontSlider.value;
+  const cell = +cellSlider.value;
+  const shade = +shadeSlider.value;
+  const height = Math.max(21, Math.round(cell * 0.85));
+  const root = document.documentElement;
+  root.style.setProperty("--day-font", font + "px");
+  root.style.setProperty("--cell-w", cell + "px");
+  root.style.setProperty("--cell-h", height + "px");
+  // Weekends track the slider; headers 8 darker, out-of-month weekends 6 lighter.
+  root.style.setProperty("--shade-weekend", gray(shade));
+  root.style.setProperty("--shade-header", gray(shade + 8));
+  root.style.setProperty("--shade-out", gray(shade - 6));
+  document.body.classList.toggle("roomy", height >= font * 2);
+  updateUrl();
+}
+
+fontSlider.value = initialSize(fontSlider, "font", 10);
+cellSlider.value = initialSize(cellSlider, "cell", 40);
+shadeSlider.value = initialSize(shadeSlider, "shade", 13);
+render(currentYear);
+applySizing();
+fontSlider.addEventListener("input", applySizing);
+cellSlider.addEventListener("input", applySizing);
+shadeSlider.addEventListener("input", applySizing);
+
+document.getElementById("prevYear").addEventListener("click", () => render(--currentYear));
+document.getElementById("nextYear").addEventListener("click", () => render(++currentYear));
+document.getElementById("yearInput").addEventListener("change", (e) => {
+  const y = parseInt(e.target.value, 10);
+  if (Number.isInteger(y) && y >= 1 && y <= 9999) {
+    currentYear = y;
+    render(y);
+  } else {
+    e.target.value = currentYear;
+  }
+});
+</script>
+</body>
+</html>
