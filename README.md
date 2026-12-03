@@ -4,6 +4,7 @@ Small, client-side-only single-page apps, served with GitHub Pages: https://evan
 
 - time-percent: https://evanjbowling.github.io/apps/time-percent/
 - time-visualizer: https://evanjbowling.github.io/apps/time-visualizer/
+- yearly-calendar: https://evanjbowling.github.io/apps/yearly-calendar/
 
 ## Adding an app
 
