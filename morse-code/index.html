@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en_US">
+<head>
+  <title>Morse Code</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8">
+  <!-- base styles borrowed from https://evanjbowling.com/css/main.css (via ../index.html) -->
+  <style>
+    body {
+      margin: 0;
+      font-family: Helvetica neue, Helvetica, Arial, sans-serif;
+      background-color: #fefefe;
+    }
+
+    h1 {font-size: 24px;}
+
+    div#wrapper {
+      max-width: 800px;
+      margin: auto;
+      padding: 0 16px;
+    }
+
+    div.menu {
+      height: 18px;
+      background-color: #2e5cb8;
+      padding: 10px;
+    }
+
+    .shadow {
+      box-shadow: 5px 5px 5px #ccc;
+    }
+
+    a:link, a:visited, a:hover, a:active {color: #606060;}
+
+    /* app */
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      margin-bottom: 16px;
+      color: #606060;
+    }
+    .controls select {font-size: 16px;}
+
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid #ccc;
+      margin-bottom: 16px;
+    }
+    .tabs button {
+      font: inherit;
+      font-weight: bold;
+      color: #606060;
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      padding: 8px 16px;
+      margin-bottom: -1px;
+      cursor: pointer;
+    }
+    .tabs button[aria-selected="true"] {
+      color: #2e5cb8;
+      border-bottom-color: #2e5cb8;
+    }
+
+    .code {
+      font-family: Menlo, Consolas, monospace;
+      white-space: nowrap;
+    }
+
+    .table-group h2 {
+      font-size: 16px;
+      color: #606060;
+      margin: 16px 0 8px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 4px 16px;
+    }
+    .grid div {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      padding: 2px 0;
+      border-bottom: 1px solid #eee;
+    }
+    .grid .ch {
+      font-weight: bold;
+      width: 1.5em;
+      text-align: center;
+    }
+
+    textarea {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 80px;
+      font: inherit;
+      font-size: 16px;
+      padding: 8px;
+    }
+    #output {
+      margin-top: 16px;
+      padding: 8px;
+      min-height: 2em;
+      background: #f4f4f4;
+      font-family: Menlo, Consolas, monospace;
+      font-size: 18px;
+      line-height: 1.6;
+      word-wrap: break-word;
+      overflow-wrap: anywhere;
+    }
+    #output .word {white-space: nowrap;}
+    #output .sep {color: #aaa;}
+    #output .unknown {
+      color: #aaa;
+      border-bottom: 1px dotted #aaa;
+      cursor: help;
+    }
+    .hint {
+      color: #888;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="menu shadow"></div>
+</header>
+<div id="wrapper">
+  <div id="main">
+    <h1>Morse Code</h1>
+
+    <div class="controls">
+      <label>Dot
+        <select id="dot">
+          <option value=".">.</option>
+          <option value="·">·</option>
+          <option value="•">•</option>
+          <option value="●">●</option>
+        </select>
+      </label>
+      <label>Dash
+        <select id="dash">
+          <option value="-">-</option>
+          <option value="−">−</option>
+          <option value="—">—</option>
+          <option value="▬">▬</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-code" aria-controls="panel-code" aria-selected="true">Code</button>
+      <button role="tab" id="tab-translate" aria-controls="panel-translate" aria-selected="false">Translate</button>
+    </div>
+
+    <div role="tabpanel" id="panel-code" aria-labelledby="tab-code"></div>
+
+    <div role="tabpanel" id="panel-translate" aria-labelledby="tab-translate" hidden>
+      <textarea id="input" placeholder="Type text here" autocapitalize="characters" spellcheck="false">SOS</textarea>
+      <div id="output" aria-live="polite"></div>
+      <p class="hint">Letters are separated by spaces and words by <span class="code">/</span>. Characters with no Morse code are shown greyed out.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+// International Morse code (ITU-R M.1677-1), written with '.' and '-'.
+var MORSE = {
+  A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.',
+  H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.',
+  O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-',
+  V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..',
+  '0': '-----', '1': '.----', '2': '..---', '3': '...--', '4': '....-',
+  '5': '.....', '6': '-....', '7': '--...', '8': '---..', '9': '----.',
+  '.': '.-.-.-', ',': '--..--', '?': '..--..', "'": '.----.', '!': '-.-.--',
+  '/': '-..-.', '(': '-.--.', ')': '-.--.-', '&': '.-...', ':': '---...',
+  ';': '-.-.-.', '=': '-...-', '+': '.-.-.', '-': '-....-', '_': '..--.-',
+  '"': '.-..-.', '$': '...-..-', '@': '.--.-.'
+};
+
+var GROUPS = [
+  ['Letters', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')],
+  ['Digits', '0123456789'.split('')],
+  ['Punctuation', ['.', ',', '?', "'", '!', '/', '(', ')', '&', ':', ';', '=', '+', '-', '_', '"', '$', '@']]
+];
+
+// Render a canonical '.'/'-' code with the chosen symbols.
+function style(code, dot, dash) {
+  var out = '';
+  for (var i = 0; i < code.length; i++) out += code[i] === '.' ? dot : dash;
+  return out;
+}
+
+// Translate text into a list of words; each word is a list of tokens
+// {ch, code} where code is null for characters without a Morse equivalent.
+function translate(text) {
+  var normalized = text.toUpperCase()
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"');
+  return normalized.split(/\s+/).filter(Boolean).map(function (word) {
+    return Array.from(word).map(function (ch) {
+      return {ch: ch, code: MORSE.hasOwnProperty(ch) ? MORSE[ch] : null};
+    });
+  });
+}
+
+// Plain-text rendering (used for tests and as a fallback).
+function toMorse(text, dot, dash) {
+  dot = dot || '.'; dash = dash || '-';
+  return translate(text).map(function (word) {
+    return word.map(function (t) {
+      return t.code === null ? '[' + t.ch + ']' : style(t.code, dot, dash);
+    }).join(' ');
+  }).join(' / ');
+}
+
+if (typeof module !== 'undefined') module.exports = {MORSE: MORSE, translate: translate, toMorse: toMorse};
+
+if (typeof document !== 'undefined') (function () {
+  var dotSel = document.getElementById('dot');
+  var dashSel = document.getElementById('dash');
+  var input = document.getElementById('input');
+  var output = document.getElementById('output');
+  var codePanel = document.getElementById('panel-code');
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function renderTable() {
+    var dot = dotSel.value, dash = dashSel.value;
+    codePanel.textContent = '';
+    GROUPS.forEach(function (g) {
+      var section = el('div', 'table-group');
+      section.appendChild(el('h2', null, g[0]));
+      var grid = el('div', 'grid');
+      g[1].forEach(function (ch) {
+        var row = el('div');
+        row.appendChild(el('span', 'ch', ch));
+        row.appendChild(el('span', 'code', style(MORSE[ch], dot, dash)));
+        grid.appendChild(row);
+      });
+      section.appendChild(grid);
+      codePanel.appendChild(section);
+    });
+  }
+
+  function renderOutput() {
+    var dot = dotSel.value, dash = dashSel.value;
+    output.textContent = '';
+    translate(input.value).forEach(function (word, wi) {
+      if (wi > 0) output.appendChild(el('span', 'sep', ' / '));
+      var w = el('span', 'word');
+      word.forEach(function (t, ti) {
+        if (ti > 0) w.appendChild(document.createTextNode(' '));
+        if (t.code === null) {
+          var u = el('span', 'unknown', t.ch);
+          u.title = 'No Morse code for "' + t.ch + '"';
+          w.appendChild(u);
+        } else {
+          var c = el('span', null, style(t.code, dot, dash));
+          c.title = t.ch;
+          w.appendChild(c);
+        }
+      });
+      output.appendChild(w);
+    });
+  }
+
+  function renderAll() { renderTable(); renderOutput(); }
+
+  var tabs = document.querySelectorAll('[role="tab"]');
+  function select(tab) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+    if (tab.id === 'tab-translate') input.focus();
+  }
+  tabs.forEach(function (t) {
+    t.addEventListener('click', function () { select(t); });
+  });
+
+  dotSel.addEventListener('change', renderAll);
+  dashSel.addEventListener('change', renderAll);
+  input.addEventListener('input', renderOutput);
+  renderAll();
+})();
+</script>
+
+</body>
+</html>

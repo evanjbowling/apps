@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en_US">
+<head>
+  <title>Roman Numeral Explorer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8">
+  <!-- base styles borrowed from ../index.html (https://evanjbowling.com/css/main.css) -->
+  <style>
+    body {
+      margin: 0;
+      font-family: Helvetica neue, Helvetica, Arial, sans-serif;
+      background-color: #fefefe;
+      color: #222;
+      line-height: 1.5;
+    }
+
+    h1 {font-size: 24px;}
+    h2 {font-size: 20px; margin-top: 32px;}
+    h3 {font-size: 16px; margin-bottom: 4px;}
+
+    div#wrapper {
+      max-width: 800px;
+      margin: auto;
+      padding: 0 16px 32px;
+    }
+
+    div.menu {
+      height: 18px;
+      background-color: #2e5cb8;
+      padding: 10px;
+    }
+
+    .shadow {
+      box-shadow: 5px 5px 5px #ccc;
+    }
+
+    a:link, a:visited, a:hover, a:active {color: #606060;}
+
+    /* converter */
+    label {display: block; color: #606060; font-size: 14px; margin-bottom: 4px;}
+    #input {
+      box-sizing: border-box;
+      width: 100%;
+      font: inherit;
+      font-size: 36px;
+      padding: 8px 12px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background: #fff;
+    }
+    #input:focus {outline: 2px solid #2e5cb8; border-color: #2e5cb8;}
+    #output {
+      margin: 16px 0 8px;
+      min-height: 1.2em;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(32px, 10vw, 64px);
+      letter-spacing: 0.05em;
+      overflow-wrap: anywhere;
+    }
+    #output.message {
+      font-family: inherit;
+      font-size: 18px;
+      letter-spacing: normal;
+      color: #a33;
+    }
+    #breakdown {color: #606060; font-size: 14px; min-height: 1.5em; overflow-wrap: anywhere;}
+
+    /* rules */
+    table {border-collapse: collapse; margin: 8px 0;}
+    th, td {border: 1px solid #ddd; padding: 4px 10px; text-align: center;}
+    th {background: #f3f3f3;}
+    .roman {font-family: Georgia, "Times New Roman", serif;}
+    .vinculum {text-decoration: overline;}
+    .scroll {overflow-x: auto;}
+    :target {background: #fff7d6;}
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="menu shadow"></div>
+</header>
+<div id="wrapper">
+  <div id="main">
+    <h1>Roman Numeral Explorer</h1>
+
+    <label for="input">Type a number (1&ndash;3999) or a Roman numeral</label>
+    <input id="input" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" value="2026">
+    <div id="output" aria-live="polite"></div>
+    <div id="breakdown"></div>
+
+    <h2>The rules</h2>
+
+    <h3 id="symbols">Symbols</h3>
+    <div class="scroll">
+      <table class="roman">
+        <tr><th>I</th><th>V</th><th>X</th><th>L</th><th>C</th><th>D</th><th>M</th></tr>
+        <tr><td>1</td><td>5</td><td>10</td><td>50</td><td>100</td><td>500</td><td>1000</td></tr>
+      </table>
+    </div>
+
+    <h3 id="additive">Additive notation</h3>
+    <p>Write symbols from largest to smallest and add them up: <span class="roman">XVI</span> = 10 + 5 + 1 = 16.
+      I, X, C and M may repeat, but at most three times in a row; V, L and D never repeat
+      (<span class="roman">VV</span> would just be <span class="roman">X</span>).</p>
+
+    <h3 id="subtractive">Subtractive notation</h3>
+    <p>A smaller symbol placed before a larger one is subtracted. Only six pairs are allowed:</p>
+    <div class="scroll">
+      <table>
+        <tr><th class="roman">IV</th><th class="roman">IX</th><th class="roman">XL</th><th class="roman">XC</th><th class="roman">CD</th><th class="roman">CM</th></tr>
+        <tr><td>4</td><td>9</td><td>40</td><td>90</td><td>400</td><td>900</td></tr>
+      </table>
+    </div>
+    <p>So only I, X and C can be subtracted, and only from the next two symbols up.
+      99 is <span class="roman">XCIX</span> (90 + 9), not <span class="roman">IC</span>; 1994 is
+      <span class="roman">MCMXCIV</span> (1000 + 900 + 90 + 4).
+      The Romans themselves were not always this strict (<span class="roman">IIII</span> still appears on clock faces),
+      but this is the standard modern form, and the only form this page accepts.</p>
+
+    <h3 id="limit">The 3999 limit</h3>
+    <p>The largest standard numeral is <span class="roman">MMMCMXCIX</span> = 3999. There is no symbol above M,
+      and M may only repeat three times, so 4000 would need <span class="roman">MMMM</span>, which breaks the
+      repetition rule, and a subtractive form would need a symbol for 5000.</p>
+    <p id="vinculum">For larger numbers, a bar over a numeral (the <em>vinculum</em>) multiplies it by 1000:
+      <span class="roman vinculum">V</span> = 5000, <span class="roman vinculum">X</span> = 10,000,
+      <span class="roman vinculum">M</span> = 1,000,000. This was used in antiquity and the Middle Ages but was never
+      fully standardized, so this page sticks to 1&ndash;3999.</p>
+
+    <h3 id="zero">Zero</h3>
+    <p>There is no Roman numeral for zero; the system has no place value, so it never needs a placeholder.
+      When medieval scholars computing the date of Easter needed to write zero in their tables, they used the Latin
+      word <em>nulla</em> (&ldquo;none&rdquo;), and by around 725 Bede&rsquo;s circle abbreviated it to
+      <span class="roman">N</span>.</p>
+
+    <h3 id="negatives">Negative numbers</h3>
+    <p>There are none. Roman numerals count things; a debt or deficit was described in words, not with a negative numeral.</p>
+
+    <h3 id="fractions">Fractions</h3>
+    <p>Integer numerals have no fractions, but the Romans had a separate duodecimal (base-12) system based on the
+      <em>uncia</em>, one twelfth. Each twelfth was a dot (&bull;), and <span class="roman">S</span>
+      (<em>semis</em>) was a half, six twelfths. Other values combined them:</p>
+    <div class="scroll">
+      <table>
+        <tr><th>&bull;</th><th>&bull;&bull;</th><th>&bull;&bull;&bull;</th><th class="roman">S</th><th class="roman">S&bull;&bull;&bull;</th><th class="roman">S&bull;&bull;&bull;&bull;&bull;</th></tr>
+        <tr><td>1/12</td><td>2/12 = 1/6</td><td>3/12 = 1/4</td><td>6/12 = 1/2</td><td>9/12 = 3/4</td><td>11/12</td></tr>
+      </table>
+    </div>
+    <p>Smaller fractions had their own signs (such as 1/24 and 1/72), but there was no general way to write any fraction,
+      so this page converts whole numbers only.</p>
+  </div>
+</div>
+
+<script>
+  // ---- conversion logic (pure functions) ----
+  var MAX = 3999;
+  var PAIRS = [
+    [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'],
+    [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'],
+    [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']
+  ];
+  var VALUES = {I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000};
+  var STANDARD = /^M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})$/;
+
+  // Integer 1..3999 -> { roman, parts: [[value, symbols], ...] }
+  function toRoman(n) {
+    var roman = '', parts = [];
+    for (var i = 0; i < PAIRS.length; i++) {
+      while (n >= PAIRS[i][0]) {
+        roman += PAIRS[i][1];
+        parts.push(PAIRS[i]);
+        n -= PAIRS[i][0];
+      }
+    }
+    return {roman: roman, parts: parts};
+  }
+
+  // Standard Roman numeral -> integer, or null if not standard form.
+  function fromRoman(s) {
+    s = s.toUpperCase();
+    if (!s || !STANDARD.test(s)) return null;
+    var total = 0;
+    for (var i = 0; i < s.length; i++) {
+      var v = VALUES[s[i]], next = VALUES[s[i + 1]] || 0;
+      total += v < next ? -v : v;
+    }
+    return total;
+  }
+
+  // Interpret raw input. Returns one of:
+  //   {kind: 'empty'}
+  //   {kind: 'toRoman', value, roman, parts}
+  //   {kind: 'fromRoman', value, roman, parts}
+  //   {kind: 'error', message, anchor}
+  function convert(raw) {
+    var s = String(raw).trim();
+    if (s === '') return {kind: 'empty'};
+
+    if (/^[ivxlcdm]+$/i.test(s)) {
+      var value = fromRoman(s);
+      if (value === null) {
+        return {kind: 'error', anchor: 'subtractive',
+          message: s.toUpperCase() + ' is not a standard Roman numeral. Symbols must go from largest to smallest, repeat at most three times, and use only the six subtractive pairs.'};
+      }
+      var r = toRoman(value);
+      return {kind: 'fromRoman', value: value, roman: r.roman, parts: r.parts};
+    }
+
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) {
+      return {kind: 'error', anchor: 'symbols',
+        message: 'That is not a number. Enter a whole number from 1 to 3999, or a Roman numeral using I, V, X, L, C, D and M.'};
+    }
+    var n = Number(s);
+    if (n < 0) return {kind: 'error', anchor: 'negatives', message: 'Roman numerals have no negative numbers.'};
+    if (n === 0) return {kind: 'error', anchor: 'zero', message: 'There is no Roman numeral for zero (medieval scholars wrote nulla, or N).'};
+    if (!Number.isInteger(n)) return {kind: 'error', anchor: 'fractions', message: 'Standard Roman numerals are whole numbers only; fractions used a separate base-12 system.'};
+    if (n > MAX) return {kind: 'error', anchor: 'limit', message: 'The largest standard Roman numeral is MMMCMXCIX = 3999.'};
+    var t = toRoman(n);
+    return {kind: 'toRoman', value: n, roman: t.roman, parts: t.parts};
+  }
+
+  // ---- UI ----
+  if (typeof document !== 'undefined') {
+    var input = document.getElementById('input');
+    var output = document.getElementById('output');
+    var breakdown = document.getElementById('breakdown');
+
+    var update = function () {
+      var res = convert(input.value);
+      output.className = '';
+      output.textContent = '';
+      breakdown.textContent = '';
+      if (res.kind === 'empty') return;
+      if (res.kind === 'error') {
+        output.className = 'message';
+        output.appendChild(document.createTextNode(res.message + ' '));
+        var a = document.createElement('a');
+        a.href = '#' + res.anchor;
+        a.textContent = 'See the rules.';
+        output.appendChild(a);
+        return;
+      }
+      output.textContent = res.kind === 'toRoman' ? res.roman : res.value;
+      var syms = res.parts.map(function (p) { return p[1]; }).join(' + ');
+      var vals = res.parts.map(function (p) { return p[0]; }).join(' + ');
+      breakdown.textContent = res.parts.length > 1 ? syms + ' = ' + vals + ' = ' + res.value : syms + ' = ' + res.value;
+    };
+
+    input.addEventListener('input', update);
+    update();
+  }
+
+  if (typeof module !== 'undefined') module.exports = {toRoman: toRoman, fromRoman: fromRoman, convert: convert};
+</script>
+
+</body>
+</html>

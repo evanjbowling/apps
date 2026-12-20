@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>ASCII Explorer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8">
+  <!-- base styles borrowed from the top-level index.html -->
+  <style>
+    body {
+      margin: 0;
+      font-family: Helvetica neue, Helvetica, Arial, sans-serif;
+      background-color: #fefefe;
+      color: #222;
+    }
+
+    h1 {font-size: 24px;}
+
+    div#wrapper {
+      max-width: 800px;
+      margin: auto;
+      padding: 0 16px 32px;
+    }
+
+    div.menu {
+      height: 18px;
+      background-color: #2e5cb8;
+      padding: 10px;
+    }
+
+    .shadow {
+      box-shadow: 5px 5px 5px #ccc;
+    }
+
+    a:link, a:visited, a:hover, a:active {color: #606060;}
+
+    .mono { font-family: Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+    .ctrl { color: #2e5cb8; font-size: 0.85em; }
+
+    /* table view: four 32-row blocks that reflow on narrow screens */
+    #table-view p { color: #606060; margin-top: 0; }
+    .blocks {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    @media (max-width: 760px) { .blocks { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 300px) { .blocks { grid-template-columns: 1fr; } }
+    table.ascii {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    table.ascii th {
+      text-align: left;
+      font-size: 12px;
+      color: #606060;
+      border-bottom: 2px solid #ccc;
+      padding: 4px 6px;
+    }
+    table.ascii td { padding: 0; border-bottom: 1px solid #eee; }
+    table.ascii td a {
+      display: block;
+      padding: 3px 6px;
+      text-decoration: none;
+      color: #222;
+    }
+    table.ascii td.dim a { color: #888; }
+    table.ascii tr:hover td { background-color: #eef2fa; }
+    table.ascii tr.last td { background-color: #fdf3d0; }
+
+    /* character view */
+    nav.steps {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    nav.steps a { font-weight: bold; }
+    nav.steps .off { color: #ccc; font-weight: bold; }
+    .glyph {
+      text-align: center;
+      font-size: 128px;
+      line-height: 1.2;
+      padding: 16px 0;
+      border: 1px solid #ddd;
+      background-color: #fff;
+      margin-bottom: 8px;
+      overflow-wrap: anywhere;
+    }
+    .glyph.is-ctrl { font-size: 96px; color: #2e5cb8; }
+    .glyph .pic { color: #999; font-size: 0.6em; margin-left: 0.2em; }
+    .charname {
+      text-align: center;
+      font-size: 18px;
+      font-weight: bold;
+      margin: 8px 0 20px;
+    }
+    table.props {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 16px;
+    }
+    table.props th, table.props td {
+      text-align: left;
+      padding: 6px 8px;
+      border-bottom: 1px solid #eee;
+      vertical-align: top;
+    }
+    table.props th { color: #606060; font-weight: normal; width: 40%; }
+    table.props td { overflow-wrap: anywhere; word-spacing: 0.6em; }
+    .hint { color: #999; font-size: 13px; margin-top: 16px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="menu shadow"></div>
+</header>
+<div id="wrapper">
+  <div id="main">
+    <h1>ASCII Explorer</h1>
+
+    <section id="table-view">
+      <p>All 128 ASCII characters. Select one to see it in detail.</p>
+      <div class="blocks" id="blocks"></div>
+    </section>
+
+    <section id="char-view" hidden>
+      <nav class="steps">
+        <span id="prev"></span>
+        <a href="#" id="back">table</a>
+        <span id="next"></span>
+      </nav>
+      <div class="glyph" id="glyph"></div>
+      <div class="charname" id="charname"></div>
+      <table class="props">
+        <tbody id="props"></tbody>
+      </table>
+      <p class="hint">Use the &larr; and &rarr; keys to step through characters, Esc to return to the table.</p>
+    </section>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Abbreviations and names for the control characters 0-31.
+  var CONTROLS = [
+    ["NUL", "NULL"],
+    ["SOH", "START OF HEADING"],
+    ["STX", "START OF TEXT"],
+    ["ETX", "END OF TEXT"],
+    ["EOT", "END OF TRANSMISSION"],
+    ["ENQ", "ENQUIRY"],
+    ["ACK", "ACKNOWLEDGE"],
+    ["BEL", "BELL"],
+    ["BS", "BACKSPACE"],
+    ["HT", "HORIZONTAL TABULATION"],
+    ["LF", "LINE FEED"],
+    ["VT", "VERTICAL TABULATION"],
+    ["FF", "FORM FEED"],
+    ["CR", "CARRIAGE RETURN"],
+    ["SO", "SHIFT OUT"],
+    ["SI", "SHIFT IN"],
+    ["DLE", "DATA LINK ESCAPE"],
+    ["DC1", "DEVICE CONTROL ONE"],
+    ["DC2", "DEVICE CONTROL TWO"],
+    ["DC3", "DEVICE CONTROL THREE"],
+    ["DC4", "DEVICE CONTROL FOUR"],
+    ["NAK", "NEGATIVE ACKNOWLEDGE"],
+    ["SYN", "SYNCHRONOUS IDLE"],
+    ["ETB", "END OF TRANSMISSION BLOCK"],
+    ["CAN", "CANCEL"],
+    ["EM", "END OF MEDIUM"],
+    ["SUB", "SUBSTITUTE"],
+    ["ESC", "ESCAPE"],
+    ["FS", "FILE SEPARATOR"],
+    ["GS", "GROUP SEPARATOR"],
+    ["RS", "RECORD SEPARATOR"],
+    ["US", "UNIT SEPARATOR"]
+  ];
+
+  // Unicode character names for 32-126.
+  var PRINTABLE = [
+    "SPACE",
+    "EXCLAMATION MARK",
+    "QUOTATION MARK",
+    "NUMBER SIGN",
+    "DOLLAR SIGN",
+    "PERCENT SIGN",
+    "AMPERSAND",
+    "APOSTROPHE",
+    "LEFT PARENTHESIS",
+    "RIGHT PARENTHESIS",
+    "ASTERISK",
+    "PLUS SIGN",
+    "COMMA",
+    "HYPHEN-MINUS",
+    "FULL STOP",
+    "SOLIDUS",
+    "DIGIT ZERO",
+    "DIGIT ONE",
+    "DIGIT TWO",
+    "DIGIT THREE",
+    "DIGIT FOUR",
+    "DIGIT FIVE",
+    "DIGIT SIX",
+    "DIGIT SEVEN",
+    "DIGIT EIGHT",
+    "DIGIT NINE",
+    "COLON",
+    "SEMICOLON",
+    "LESS-THAN SIGN",
+    "EQUALS SIGN",
+    "GREATER-THAN SIGN",
+    "QUESTION MARK",
+    "COMMERCIAL AT",
+    "LATIN CAPITAL LETTER A",
+    "LATIN CAPITAL LETTER B",
+    "LATIN CAPITAL LETTER C",
+    "LATIN CAPITAL LETTER D",
+    "LATIN CAPITAL LETTER E",
+    "LATIN CAPITAL LETTER F",
+    "LATIN CAPITAL LETTER G",
+    "LATIN CAPITAL LETTER H",
+    "LATIN CAPITAL LETTER I",
+    "LATIN CAPITAL LETTER J",
+    "LATIN CAPITAL LETTER K",
+    "LATIN CAPITAL LETTER L",
+    "LATIN CAPITAL LETTER M",
+    "LATIN CAPITAL LETTER N",
+    "LATIN CAPITAL LETTER O",
+    "LATIN CAPITAL LETTER P",
+    "LATIN CAPITAL LETTER Q",
+    "LATIN CAPITAL LETTER R",
+    "LATIN CAPITAL LETTER S",
+    "LATIN CAPITAL LETTER T",
+    "LATIN CAPITAL LETTER U",
+    "LATIN CAPITAL LETTER V",
+    "LATIN CAPITAL LETTER W",
+    "LATIN CAPITAL LETTER X",
+    "LATIN CAPITAL LETTER Y",
+    "LATIN CAPITAL LETTER Z",
+    "LEFT SQUARE BRACKET",
+    "REVERSE SOLIDUS",
+    "RIGHT SQUARE BRACKET",
+    "CIRCUMFLEX ACCENT",
+    "LOW LINE",
+    "GRAVE ACCENT",
+    "LATIN SMALL LETTER A",
+    "LATIN SMALL LETTER B",
+    "LATIN SMALL LETTER C",
+    "LATIN SMALL LETTER D",
+    "LATIN SMALL LETTER E",
+    "LATIN SMALL LETTER F",
+    "LATIN SMALL LETTER G",
+    "LATIN SMALL LETTER H",
+    "LATIN SMALL LETTER I",
+    "LATIN SMALL LETTER J",
+    "LATIN SMALL LETTER K",
+    "LATIN SMALL LETTER L",
+    "LATIN SMALL LETTER M",
+    "LATIN SMALL LETTER N",
+    "LATIN SMALL LETTER O",
+    "LATIN SMALL LETTER P",
+    "LATIN SMALL LETTER Q",
+    "LATIN SMALL LETTER R",
+    "LATIN SMALL LETTER S",
+    "LATIN SMALL LETTER T",
+    "LATIN SMALL LETTER U",
+    "LATIN SMALL LETTER V",
+    "LATIN SMALL LETTER W",
+    "LATIN SMALL LETTER X",
+    "LATIN SMALL LETTER Y",
+    "LATIN SMALL LETTER Z",
+    "LEFT CURLY BRACKET",
+    "VERTICAL LINE",
+    "RIGHT CURLY BRACKET",
+    "TILDE"
+  ];
+
+  // HTML5 named character references (preferred spelling first).
+  var ENTITIES = {
+    9: ["&Tab;"], 10: ["&NewLine;"],
+    33: ["&excl;"], 34: ["&quot;"], 35: ["&num;"], 36: ["&dollar;"],
+    37: ["&percnt;"], 38: ["&amp;"], 39: ["&apos;"], 40: ["&lpar;"],
+    41: ["&rpar;"], 42: ["&ast;", "&midast;"], 43: ["&plus;"],
+    44: ["&comma;"], 46: ["&period;"], 47: ["&sol;"], 58: ["&colon;"],
+    59: ["&semi;"], 60: ["&lt;"], 61: ["&equals;"], 62: ["&gt;"],
+    63: ["&quest;"], 64: ["&commat;"], 91: ["&lsqb;", "&lbrack;"],
+    92: ["&bsol;"], 93: ["&rsqb;", "&rbrack;"], 94: ["&Hat;"],
+    95: ["&lowbar;", "&UnderBar;"], 96: ["&grave;", "&DiacriticalGrave;"],
+    123: ["&lcub;", "&lbrace;"], 124: ["&verbar;", "&vert;", "&VerticalLine;"],
+    125: ["&rcub;", "&rbrace;"]
+  };
+
+  // C / JavaScript-style escapes.
+  var ESCAPES = {
+    0: "\\0", 7: "\\a", 8: "\\b", 9: "\\t", 10: "\\n", 11: "\\v",
+    12: "\\f", 13: "\\r", 27: "\\e", 34: "\\\"", 39: "\\'", 92: "\\\\"
+  };
+
+  function isControl(n) { return n < 32 || n === 127; }
+
+  function abbr(n) {
+    if (n < 32) return CONTROLS[n][0];
+    if (n === 32) return "SP";
+    if (n === 127) return "DEL";
+    return null;
+  }
+
+  function name(n) {
+    if (n < 32) return CONTROLS[n][1];
+    if (n === 127) return "DELETE";
+    return PRINTABLE[n - 32];
+  }
+
+  // Control Pictures block: U+2400-U+241F for 0-31, U+2420 for space, U+2421 for DEL.
+  function picture(n) {
+    if (n < 32) return String.fromCharCode(0x2400 + n);
+    if (n === 32) return "␠";
+    if (n === 127) return "␡";
+    return null;
+  }
+
+  function hex(n) { return n.toString(16).toUpperCase().padStart(2, "0"); }
+
+  function caret(n) {
+    if (n < 32) return "^" + String.fromCharCode(n + 64);
+    if (n === 127) return "^?";
+    return null;
+  }
+
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    if (attrs) for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  // ---- table view ----
+  var blocks = document.getElementById("blocks");
+  for (var b = 0; b < 4; b++) {
+    var table = el("table", { "class": "ascii" });
+    var head = el("tr");
+    head.appendChild(el("th", null, "Dec"));
+    head.appendChild(el("th", null, "Hex"));
+    head.appendChild(el("th", null, "Char"));
+    table.appendChild(el("thead")).appendChild(head);
+    var body = el("tbody");
+    for (var n = b * 32; n < b * 32 + 32; n++) {
+      var tr = el("tr", { id: "row-" + n });
+      var href = "#" + n;
+      var title = n + " " + name(n);
+      var dec = el("td", { "class": "mono dim" });
+      dec.appendChild(el("a", { href: href, title: title, tabindex: "-1" }, String(n)));
+      var hx = el("td", { "class": "mono dim" });
+      hx.appendChild(el("a", { href: href, title: title, tabindex: "-1" }, hex(n)));
+      var ch = el("td", { "class": "mono" });
+      var a = el("a", { href: href, title: title });
+      if (abbr(n)) a.appendChild(el("span", { "class": "ctrl" }, abbr(n)));
+      else a.textContent = String.fromCharCode(n);
+      ch.appendChild(a);
+      tr.appendChild(dec);
+      tr.appendChild(hx);
+      tr.appendChild(ch);
+      body.appendChild(tr);
+    }
+    table.appendChild(body);
+    blocks.appendChild(table);
+  }
+
+  // ---- character view ----
+  var tableView = document.getElementById("table-view");
+  var charView = document.getElementById("char-view");
+  var current = null;
+  var last = null;
+
+  function stepLink(n, label) {
+    if (n < 0 || n > 127) return el("span", { "class": "off" }, label);
+    return el("a", { href: "#" + n, title: name(n) }, label);
+  }
+
+  function showChar(n) {
+    var c = String.fromCharCode(n);
+    var glyph = document.getElementById("glyph");
+    glyph.textContent = "";
+    glyph.className = "glyph";
+    if (isControl(n) || n === 32) {
+      glyph.className = "glyph is-ctrl";
+      glyph.appendChild(document.createTextNode(abbr(n)));
+      glyph.appendChild(el("span", { "class": "pic" }, picture(n)));
+    } else {
+      glyph.classList.add("mono");
+      glyph.textContent = c;
+    }
+    document.getElementById("charname").textContent = name(n);
+
+    var ent = "&#" + n + "; &#x" + n.toString(16).toUpperCase() + ";";
+    if (ENTITIES[n]) ent += " " + ENTITIES[n].join(" ");
+
+    var rows = [
+      ["Decimal", String(n)],
+      ["Hex", "0x" + hex(n)],
+      ["Binary", n.toString(2).padStart(8, "0")],
+      ["Octal", n.toString(8).padStart(3, "0")],
+      ["Unicode", "U+" + n.toString(16).toUpperCase().padStart(4, "0")],
+      ["HTML entity", ent]
+    ];
+    if (abbr(n)) rows.push(["Abbreviation", abbr(n)]);
+    if (picture(n)) rows.push(["Control picture", picture(n) + "  (U+" + (picture(n).charCodeAt(0)).toString(16).toUpperCase() + ")"]);
+    if (caret(n)) rows.push(["Caret notation", caret(n)]);
+    if (ESCAPES[n]) rows.push(["Escape sequence", ESCAPES[n]]);
+    rows.push(["Category", isControl(n) ? "control" :
+      n === 32 ? "space" :
+      n >= 48 && n <= 57 ? "digit" :
+      n >= 65 && n <= 90 ? "uppercase letter" :
+      n >= 97 && n <= 122 ? "lowercase letter" : "punctuation or symbol"]);
+
+    var tbody = document.getElementById("props");
+    tbody.textContent = "";
+    rows.forEach(function (r) {
+      var tr = el("tr");
+      tr.appendChild(el("th", null, r[0]));
+      tr.appendChild(el("td", { "class": "mono" }, r[1]));
+      tbody.appendChild(tr);
+    });
+
+    var prev = document.getElementById("prev");
+    prev.textContent = "";
+    prev.appendChild(stepLink(n - 1, "← prev"));
+    var next = document.getElementById("next");
+    next.textContent = "";
+    next.appendChild(stepLink(n + 1, "next →"));
+
+    document.title = "ASCII Explorer: " + n + " " + name(n);
+  }
+
+  function parseHash() {
+    var h = location.hash.replace(/^#/, "");
+    if (!/^\d{1,3}$/.test(h)) return null;
+    var n = parseInt(h, 10);
+    return n <= 127 ? n : null;
+  }
+
+  function route() {
+    var n = parseHash();
+    current = n;
+    if (n === null) {
+      charView.hidden = true;
+      tableView.hidden = false;
+      document.title = "ASCII Explorer";
+      // mark and reveal the last character viewed
+      var old = document.querySelector("tr.last");
+      if (old) old.classList.remove("last");
+      if (last !== null) {
+        var row = document.getElementById("row-" + last);
+        row.classList.add("last");
+        var r = row.getBoundingClientRect();
+        if (r.top < 0 || r.bottom > window.innerHeight) row.scrollIntoView({ block: "center" });
+      } else {
+        window.scrollTo(0, 0);
+      }
+    } else {
+      last = n;
+      tableView.hidden = true;
+      charView.hidden = false;
+      showChar(n);
+      window.scrollTo(0, 0);
+    }
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (current === null || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key === "ArrowLeft" && current > 0) location.hash = "#" + (current - 1);
+    else if (e.key === "ArrowRight" && current < 127) location.hash = "#" + (current + 1);
+    else if (e.key === "Escape") location.hash = "";
+    else return;
+    e.preventDefault();
+  });
+
+  window.addEventListener("hashchange", route);
+  route();
+})();
+</script>
+
+</body>
+</html>
